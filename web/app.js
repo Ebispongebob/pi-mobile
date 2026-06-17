@@ -1,6 +1,7 @@
 // app.js — pi-mobile frontend (zero-build, native ESM).
 
 import { loadPlugins, firePlugins } from "/plugins/loader.js";
+import { renderMarkdown } from "/md.js";
 
 const token = new URL(location.href).searchParams.get("token") || localStorage.getItem("pi_token") || "";
 if (token) localStorage.setItem("pi_token", token);
@@ -65,78 +66,120 @@ function toggleDrawer(open) {
 }
 
 // ---- render messages -------------------------------------------------------
-let lastRenderTs = null; // ts of the previously rendered message, for time separators
-const TIME_GAP_MS = 3 * 60 * 1000; // insert a separator when the gap exceeds this
+let lastRenderDay = null; // for date dividers
+
+// in-session find state (logic added below)
+const find = { open: false, matches: [], idx: -1 };
+
+const ROLE_META = {
+  user: { cls: "user", icon: "U", label: "User" },
+  assistant: { cls: "assistant", icon: "A", label: "Assistant" },
+  toolResult: { cls: "tool", icon: "S", label: "Tool" },
+};
+const roleMeta = (role) => ROLE_META[role] || ROLE_META.assistant;
 
 function clearMessages() {
   $("messages").innerHTML = "";
-  lastRenderTs = null;
+  lastRenderDay = null;
+  find.matches = [];
+  find.idx = -1;
+  if (find.open) $("findCnt").textContent = "0/0";
 }
 
 function pad2(n) {
   return String(n).padStart(2, "0");
 }
-
-// iMessage-style: a centered time only on the first message or after a big gap;
-// the date is shown when the day changes (or it's the first one).
-function maybeTimeSeparator(ts) {
-  if (!ts) return;
-  const prev = lastRenderTs;
-  if (prev == null || ts - prev > TIME_GAP_MS) {
-    const d = new Date(ts);
-    const withDate = prev == null || !sameDay(new Date(prev), d);
-    const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-    const label = withDate ? `${d.getMonth() + 1}月${d.getDate()}日 ${time}` : time;
-    $("messages").appendChild(el("div", "tsep", label));
-  }
-  lastRenderTs = ts;
+function fmtTime(ts) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
-function sameDay(a, b) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+// A centered date divider whenever the calendar day changes.
+function maybeDateDivider(ts) {
+  if (!ts) return;
+  const d = new Date(ts);
+  const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  if (key !== lastRenderDay) {
+    lastRenderDay = key;
+    $("messages").appendChild(el("div", "tdate", `${d.getMonth() + 1}月${d.getDate()}日`));
+  }
 }
 
 function renderMessage(m) {
-  maybeTimeSeparator(m.ts);
-  const wrap = el("div", "msg " + (m.role === "user" ? "user" : "assistant"));
-  const inner = el("div");
-  for (const b of m.blocks) inner.appendChild(renderBlock(b, m.role));
-  wrap.appendChild(inner.children.length === 1 && m.role === "user" ? inner.firstChild : inner);
-  // For user messages keep a single bubble; for others stack blocks.
-  if (m.role === "user") {
-    wrap.innerHTML = "";
-    wrap.appendChild(bubble(m.blocks.map((b) => b.text || "").join("\n")));
+  maybeDateDivider(m.ts);
+  const meta = roleMeta(m.role);
+  const card = el("div", "tcard " + meta.cls);
+  const head = el("div", "tcard-head");
+  head.append(
+    el("span", "role-icon", meta.icon),
+    el("span", "role-label", meta.label),
+    el("span", "tcard-time", fmtTime(m.ts)),
+  );
+  card.appendChild(head);
+  const body = el("div", "tcard-body");
+  let hasErr = false;
+  for (const b of m.blocks) {
+    if (b.type === "toolResult" && b.isError) hasErr = true;
+    const node = renderBlock(b);
+    if (node) body.appendChild(node);
   }
-  $("messages").appendChild(wrap);
+  if (hasErr) card.classList.add("err");
+  card.appendChild(body);
+  $("messages").appendChild(card);
+  return card;
+}
+
+// A collapsed disclosure block. headContent: string | Node. bodyNode: Node.
+function foldable(headContent, bodyNode, opts = {}) {
+  const wrap = el("div", "foldable" + (opts.wrapCls ? " " + opts.wrapCls : ""));
+  const head = el("div", "fold-head" + (opts.headCls ? " " + opts.headCls : ""));
+  head.appendChild(el("span", "caret", "▸"));
+  head.appendChild(typeof headContent === "string" ? document.createTextNode(headContent) : headContent);
+  const body = el("div", "fold-body" + (opts.bodyCls ? " " + opts.bodyCls : ""));
+  body.appendChild(bodyNode);
+  head.onclick = () => wrap.classList.toggle("open");
+  wrap.append(head, body);
   return wrap;
 }
 
-function bubble(text) {
-  return el("div", "bubble", text);
+function preNode(text) {
+  const pre = el("pre");
+  pre.textContent = text || "";
+  return pre;
+}
+
+function toolArgSummary(args) {
+  if (!args || typeof args !== "object") return "";
+  const v = args.file_path || args.path || args.command || args.cmd || args.pattern || args.query || args.url;
+  if (typeof v === "string") return v.length > 60 ? v.slice(0, 60) + "…" : v;
+  return "";
 }
 
 function renderBlock(b) {
-  if (b.type === "text") return bubble(b.text);
-  if (b.type === "thinking") {
-    const d = el("div", "think");
-    d.appendChild(el("span", "lbl", "🧠 thinking\n"));
-    d.appendChild(document.createTextNode(b.text));
+  if (b.type === "text") {
+    const d = el("div", "md");
+    d.innerHTML = renderMarkdown(b.text || "");
     return d;
+  }
+  if (b.type === "thinking") {
+    const body = el("div", "think-body");
+    body.textContent = b.text || "";
+    return foldable("💭 thinking", body, { headCls: "think-head" });
   }
   if (b.type === "toolCall") {
-    const args = b.arguments ? JSON.stringify(b.arguments) : "";
-    const d = el("div", "tool");
-    d.appendChild(el("span", "name", `⚙ ${b.name} `));
-    d.appendChild(document.createTextNode(args.length > 300 ? args.slice(0, 300) + "…" : args));
-    return d;
+    const summary = toolArgSummary(b.arguments);
+    const head = el("span");
+    head.appendChild(el("span", "name", `⚙ ${b.name}`));
+    if (summary) head.appendChild(document.createTextNode(" · " + summary));
+    const pre = preNode(b.arguments ? JSON.stringify(b.arguments, null, 2) : "");
+    return foldable(head, pre, { wrapCls: "toolblock" });
   }
   if (b.type === "toolResult") {
-    const d = el("div", "tool result" + (b.isError ? " err" : ""));
-    const txt = (b.text || "").trim();
-    d.textContent = `↳ ${b.toolName}: ${txt.length > 400 ? txt.slice(0, 400) + "…" : txt || "(无输出)"}`;
-    return d;
+    const txt = (b.text || "").trim() || "(无输出)";
+    return foldable(`↳ ${b.toolName || "result"}`, preNode(txt), { bodyCls: "result" });
   }
-  return el("div");
+  return null;
 }
 
 function scrollToBottom() {
@@ -298,13 +341,30 @@ function flattenForClient(m) {
 function renderLive(partial) {
   const m = flattenForClient(partial);
   if (!state.liveBubble) {
-    state.liveBubble = el("div", "msg assistant");
+    state.liveBubble = el("div", "tcard assistant");
     $("messages").appendChild(state.liveBubble);
   }
-  state.liveBubble.innerHTML = "";
-  const inner = el("div");
-  for (const b of m.blocks) inner.appendChild(renderBlock(b, "assistant"));
-  state.liveBubble.appendChild(inner);
+  const card = state.liveBubble;
+  card.innerHTML = "";
+  const head = el("div", "tcard-head");
+  head.append(
+    el("span", "role-icon", "A"),
+    el("span", "role-label", "Assistant"),
+    el("span", "tcard-time", fmtTime(m.ts)),
+  );
+  card.appendChild(head);
+  const body = el("div", "tcard-body");
+  for (const b of m.blocks) {
+    if (b.type === "text") {
+      const d = el("div", "md-live"); // raw text while streaming; markdown on turn_end
+      d.textContent = b.text || "";
+      body.appendChild(d);
+    } else {
+      const node = renderBlock(b);
+      if (node) body.appendChild(node);
+    }
+  }
+  card.appendChild(body);
   scrollToBottom();
 }
 
