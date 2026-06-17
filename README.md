@@ -144,7 +144,8 @@ node scripts/ws-test.mjs       # 阶段2: WS 往返（需先在 4181 起 server�
 
 ## 已知限制 / TODO
 
-- 切换模型 / 切思考等级 / fork / 新建会话：后端命令已就绪（ws-bridge 已接 `set_model` 等），前端 UI 尚未接入。
+- ✅ 切换模型 / 切思考等级：底部 meta 栏点 model / 🧠 pill 弹出选择器即可切换。
+- fork / 新建会话：后端命令已就绪（ws-bridge），前端 UI 尚未接入。
 - 工具批准（approval）：当前依赖 pi 默认行为，未做手机端逐次批准。
 - 图片输入未接。
 

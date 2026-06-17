@@ -16,7 +16,14 @@ const state = {
   ws: null,
   streaming: false,
   liveBubble: null, // DOM node for the in-progress assistant message
+  model: null, // { provider, id }
+  thinkingLevel: null,
+  models: null, // cached list from get_available_models
+  pending: new Map(), // id -> resolver, for request/response over WS
+  reqSeq: 0,
 };
+
+const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh"];
 
 // ---- API ------------------------------------------------------------------
 async function api(path) {
@@ -130,8 +137,10 @@ async function openSession(sess) {
   scrollToBottom();
 
   $("metaBar").style.display = "flex";
-  $("modelPill").textContent = data.model ? `${data.model.provider}/${data.model.modelId}` : "model?";
-  $("thinkPill").textContent = `🧠 ${data.thinkingLevel}`;
+  state.model = data.model ? { provider: data.model.provider, id: data.model.modelId } : null;
+  state.thinkingLevel = data.thinkingLevel || null;
+  state.models = null; // re-fetch per session (provider set may differ)
+  updateMeta();
 
   connectWs(sess);
   $("input").disabled = false;
@@ -157,12 +166,55 @@ function connectWs(sess) {
 
 function handleWsMessage(msg) {
   if (msg.type === "attached") {
+    applyState(msg.state);
     setStreaming(!!msg.state.isStreaming);
+  } else if (msg.type === "state") {
+    applyState(msg.state);
   } else if (msg.type === "event") {
     handleAgentEvent(msg.event);
+  } else if (msg.type === "ack") {
+    if (msg.id != null && state.pending.has(msg.id)) {
+      state.pending.get(msg.id)(msg.data);
+      state.pending.delete(msg.id);
+    }
   } else if (msg.type === "error") {
     setStatus("err: " + msg.error.slice(0, 30));
+    if (msg.id != null && state.pending.has(msg.id)) {
+      state.pending.get(msg.id)(null);
+      state.pending.delete(msg.id);
+    }
   }
+}
+
+// Send a command over WS; if it expects a reply, await the matching ack/error.
+function sendWs(cmd, expectReply = false) {
+  if (!state.ws || state.ws.readyState !== 1) return Promise.resolve(null);
+  if (!expectReply) {
+    state.ws.send(JSON.stringify(cmd));
+    return Promise.resolve(null);
+  }
+  const id = "r" + ++state.reqSeq;
+  return new Promise((resolve) => {
+    state.pending.set(id, resolve);
+    state.ws.send(JSON.stringify({ ...cmd, id }));
+    setTimeout(() => {
+      if (state.pending.has(id)) { state.pending.delete(id); resolve(null); }
+    }, 15000);
+  });
+}
+
+// Apply a session state object (from attached/state) to the meta bar.
+function applyState(st) {
+  if (!st) return;
+  if (st.model) state.model = { provider: st.model.provider, id: st.model.id || st.model.modelId };
+  if (st.thinkingLevel) state.thinkingLevel = st.thinkingLevel;
+  updateMeta();
+  if (!state.streaming && state.ws?.readyState === 1) setStatus("已连接", "live");
+}
+
+function updateMeta() {
+  $("modelPill").textContent = state.model ? state.model.id : "model?";
+  $("thinkPill").textContent = `🧠 ${state.thinkingLevel || "?"}`;
 }
 
 function handleAgentEvent(ev) {
@@ -261,6 +313,67 @@ function send() {
 $("sendBtn").onclick = send;
 $("menuBtn").onclick = () => toggleDrawer(true);
 $("scrim").onclick = () => toggleDrawer(false);
+
+// ---- model / thinking pickers (bottom sheet) ------------------------------
+function openSheet(title, options, currentKey, onPick) {
+  $("sheetTitle").textContent = title;
+  const body = $("sheetBody");
+  body.innerHTML = "";
+  for (const o of options) {
+    const row = el("div", "opt" + (o.key === currentKey ? " sel" : ""));
+    const ol = el("div", "ol");
+    ol.appendChild(el("b", null, o.title));
+    if (o.sub) ol.appendChild(el("small", null, o.sub));
+    row.appendChild(ol);
+    if (o.key === currentKey) row.appendChild(el("span", "check", "✓"));
+    row.onclick = () => { closeSheet(); onPick(o.key); };
+    body.appendChild(row);
+  }
+  $("sheet").classList.add("open");
+}
+function closeSheet() {
+  $("sheet").classList.remove("open");
+}
+$("sheetScrim").onclick = closeSheet;
+
+async function pickModel() {
+  if (!state.ws || state.ws.readyState !== 1) return;
+  if (!state.models) {
+    $("modelPill").disabled = true;
+    state.models = await sendWs({ type: "get_available_models" }, true);
+    $("modelPill").disabled = false;
+  }
+  if (!state.models || !state.models.length) {
+    setStatus("无法获取模型");
+    return;
+  }
+  const options = state.models.map((m) => ({
+    key: `${m.provider}/${m.id}`,
+    title: m.name || m.id,
+    sub: `${m.provider}${m.reasoning ? " · reasoning" : ""}`,
+  }));
+  const currentKey = state.model ? `${state.model.provider}/${state.model.id}` : null;
+  openSheet("选择模型", options, currentKey, async (key) => {
+    const sep = key.indexOf("/");
+    const provider = key.slice(0, sep);
+    const modelId = key.slice(sep + 1);
+    setStatus("切换模型…", "busy");
+    await sendWs({ type: "set_model", provider, modelId }, true);
+    // state pushed back by server triggers updateMeta()
+  });
+}
+
+function pickThinking() {
+  if (!state.ws || state.ws.readyState !== 1) return;
+  const options = THINKING_LEVELS.map((l) => ({ key: l, title: l }));
+  openSheet("思考等级", options, state.thinkingLevel, async (level) => {
+    setStatus("切换思考等级…", "busy");
+    await sendWs({ type: "set_thinking_level", level }, true);
+  });
+}
+
+$("modelPill").onclick = pickModel;
+$("thinkPill").onclick = pickThinking;
 
 // ---- boot ------------------------------------------------------------------
 if (!token) {

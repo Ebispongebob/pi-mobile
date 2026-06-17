@@ -71,10 +71,14 @@ export function attachWebSocket(server, pool, token) {
         return sendJson({ type: "error", error: "invalid JSON" });
       }
       try {
-        await dispatch(client, msg);
-        sendJson({ type: "ack", cmd: msg.type });
+        const data = await dispatch(client, msg);
+        sendJson({ type: "ack", cmd: msg.type, id: msg.id, data });
+        // After a state-changing command, push fresh state so the UI updates.
+        if (msg.type === "set_model" || msg.type === "set_thinking_level") {
+          sendJson({ type: "state", state: await client.getState() });
+        }
       } catch (err) {
-        sendJson({ type: "error", error: `${msg.type} failed: ${err?.message || err}` });
+        sendJson({ type: "error", error: `${msg.type} failed: ${err?.message || err}`, id: msg.id });
       }
     });
 
