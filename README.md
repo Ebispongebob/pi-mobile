@@ -30,8 +30,10 @@ Mac 上的 pi-mobile server (Node, 复用 pi SDK)
 - `src/sessions.js` — 只读：列会话、读历史并扁平化成前端友好结构
 - `src/rpc-pool.js` — 按会话路径管理 `RpcClient` 实例，多 viewer 共享，空闲超时回收
 - `src/ws-bridge.js` — WebSocket ↔ RpcClient 命令/事件桥接
-- `src/server.js` — HTTP（REST + 静态）+ WS 入口 + token
+- `src/server.js` — HTTP（REST + 静态）+ WS 入口 + token + 加载/分发插件
+- `src/plugins/` — 后端插件（`index.js` 加载器 + 各插件目录），见「插件」
 - `web/` — 零构建原生前端（index.html / app.js / manifest）
+- `web/plugins/` — 前端插件（`loader.js` + 各插件目录）
 
 ## 前置：pi agent
 
@@ -134,6 +136,84 @@ launchctl unload ~/Library/LaunchAgents/com.pi-mobile.server.plist   # 停
 | `PI_MOBILE_HOST` | `0.0.0.0` | 监听地址 |
 | `PI_MOBILE_TOKEN` | 持久化生成 | 覆盖 token |
 | `PI_MOBILE_IDLE_MS` | `600000` | 会话空闲多久回收 RpcClient 子进程 |
+| `PI_MOBILE_PLUGINS` | `workflow` | 启用的插件，逗号分隔；设为空字符串则全部停用（见下「插件」） |
+
+## 插件
+
+pi-mobile 的核心只做「列会话 / 看历史 / 驱动 agent」。其余功能（如**工作流步骤条**）都是
+**插件**：自包含、可整目录删除、用环境变量开关，不改核心代码即可扩展。
+
+### 启用 / 停用
+
+用 `PI_MOBILE_PLUGINS`（逗号分隔，默认 `workflow`）：
+
+```bash
+npm start                                  # 默认启用 workflow
+PI_MOBILE_PLUGINS= npm start               # 全部停用
+PI_MOBILE_PLUGINS=workflow,foo npm start   # 启用多个
+```
+
+启动日志会打印当前启用的插件；前端通过 `GET /api/plugins` 拿到清单后动态加载。
+
+### 内置插件
+
+| 插件 | 作用 |
+|---|---|
+| `workflow` | 顶部步骤条，可视化多 Agent 工作流进度（`规划 › 规划评审 › 构建 › 代码评审 › 验证`）。数据来自会话文件里 pi subagent 运行时持久化的 `vstack-subagents:runtime-state` 记录，前端每 ~3s 轮询刷新。 |
+
+### 写一个新插件
+
+一个插件 = 后端目录 `src/plugins/<name>/` + 前端目录 `web/plugins/<name>/`，名字一致。
+
+**后端** `src/plugins/<name>/server.js`（default export）：
+
+```js
+export default {
+  name: "<name>",                       // 必须与目录名一致
+  // 注册 HTTP 路由：pathname -> async(ctx) => { status, body } | undefined
+  routes: {
+    "/api/<name>": async ({ url, isSessionPath }) => {
+      const p = url.searchParams.get("path");
+      if (!p || !isSessionPath(p)) return { status: 400, body: { error: "bad path" } };
+      return { status: 200, body: { /* ... */ } };
+    },
+  },
+  // 可选：就地装饰 /api/session 响应
+  async decorateSession(session, sessionPath) {
+    session.myField = await compute(sessionPath);
+  },
+};
+```
+
+> `ctx = { req, url, isSessionPath, send }` 由核心注入；鉴权（token）已在分发前统一完成。
+
+**前端** `web/plugins/<name>/client.js`（default export）：
+
+```js
+export default {
+  name: "<name>",
+  init(host) { /* 一次性：注入 style、挂载 UI */ },
+  onSessionOpen(sess, data) { /* data 是 /api/session 全量响应（含 decorateSession 注入的字段） */ },
+  onSessionClose() { /* 切/关会话：清理 UI、停定时器 */ },
+  onAgentEvent(ev) { /* 转发的 RpcClient 事件：turn_end / agent_end / ... */ },
+};
+```
+
+**host**（核心提供给插件的稳定能力，传入 `init`）：
+
+| 方法 | 说明 |
+|---|---|
+| `host.el(tag, cls?, text?)` | 创建 DOM 元素 |
+| `host.$(id)` | `getElementById` |
+| `host.api(path)` | 带 token 的 `fetch` → JSON |
+| `host.getCurrentSession()` | 当前会话 `{ path, cwd, name }` 或 `null` |
+| `host.slot(name)` | 命名挂载点容器，目前有 `"belowHeader"`（顶栏正下方） |
+| `host.showSheet(title, text)` | 复用底部弹层显示一段文字 |
+
+> 隔离性：`init` 与各生命周期钩子都被 try/catch 包裹，单个插件报错只打 warning，不影响核心。
+> 静态资源由核心统一托管 `web/plugins/**`，无需额外配置。
+
+参考实现见 `src/plugins/workflow/` 与 `web/plugins/workflow/`。
 
 ## 验证脚本
 

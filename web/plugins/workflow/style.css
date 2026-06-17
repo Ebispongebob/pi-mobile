@@ -1,0 +1,45 @@
+/* workflow plugin — stepper styles.
+   Relies on the core theme CSS variables (--panel, --border, --ok, --accent,
+   --err, --dim, --fg, --bg) defined on :root in index.html. */
+
+.wfbar { display: none; align-items: center; gap: 0; flex: none; overflow-x: auto;
+  padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border);
+  -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.wfbar::-webkit-scrollbar { display: none; }
+.wfbar.show { display: flex; animation: wfslide .32s cubic-bezier(.16,1,.3,1); }
+.wfstep { display: flex; align-items: center; gap: 6px; flex: none; padding: 2px; }
+.wfstep .dot { width: 18px; height: 18px; border-radius: 50%; flex: none;
+  display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700;
+  border: 1px solid var(--border); background: var(--bg); color: var(--dim);
+  transition: background .4s ease, border-color .4s ease, color .4s ease, transform .25s ease; }
+.wfstep .lbl { font-size: 12px; color: var(--dim); white-space: nowrap; transition: color .4s ease; }
+.wfstep.done .dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.wfstep.done .lbl { color: var(--fg); }
+.wfstep.current .dot { background: var(--accent); border-color: var(--accent); color: #fff;
+  animation: wfpulse 1.4s ease-in-out infinite; }
+.wfstep.current .lbl { color: var(--fg); font-weight: 600; }
+.wfstep.blocked .dot { background: var(--err); border-color: var(--err); color: #fff;
+  animation: wfshake .5s ease; }
+.wfstep.blocked .lbl { color: var(--err); }
+.wfstep.just-done .dot { animation: wfpop .5s ease; }
+/* connector between steps: green fill advances; current edge gets a flowing shimmer */
+.wfsep { position: relative; width: 20px; height: 2px; flex: none; margin: 0 5px;
+  border-radius: 2px; background: var(--border); overflow: hidden; }
+.wfsep .fill { position: absolute; inset: 0; width: 0; background: var(--ok);
+  border-radius: 2px; transition: width .5s ease; }
+.wfsep.done .fill { width: 100%; }
+.wfsep.flow::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--accent) 50%, transparent 100%);
+  background-size: 200% 100%; animation: wfflow 1.1s linear infinite; }
+@keyframes wfpulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(47,129,247,.55); }
+  50% { box-shadow: 0 0 0 5px rgba(47,129,247,0); }
+}
+@keyframes wfpop { 0% { transform: scale(1); } 40% { transform: scale(1.4); } 100% { transform: scale(1); } }
+@keyframes wfflow { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@keyframes wfshake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+@keyframes wfslide { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .wfstep .dot, .wfstep.current .dot, .wfstep.blocked .dot, .wfstep.just-done .dot,
+  .wfsep .fill, .wfsep.flow::after, .wfbar.show { animation: none !important; transition: none !important; }
+}
