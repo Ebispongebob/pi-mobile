@@ -33,6 +33,56 @@ Mac 上的 pi-mobile server (Node, 复用 pi SDK)
 - `src/server.js` — HTTP（REST + 静态）+ WS 入口 + token
 - `web/` — 零构建原生前端（index.html / app.js / manifest）
 
+## 前置：pi agent
+
+pi-mobile 不是独立的 agent，它是 [pi](https://pi.dev) 这个本地 coding agent 的远程外壳。
+**先把 pi 装好、能在终端正常跑起来**，pi-mobile 才有东西可驱动。
+
+### 1. 安装 pi
+
+```bash
+npm install -g @earendil-works/pi-coding-agent
+pi --version          # 验证，应输出版本号（本项目基于 0.79.4）
+```
+
+### 2. 配置模型 / API key
+
+pi 支持几十种 provider（Anthropic / OpenAI / Gemini / DeepSeek / Moonshot / …），
+通过环境变量提供 key。任选其一即可，例如：
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...        # Claude
+# 或
+export OPENAI_API_KEY=sk-...               # GPT
+```
+
+完整变量列表见 `pi --help`。也可以用 `pi config` 打开 TUI 启用/管理资源。
+
+### 3. 终端里先跑一次
+
+```bash
+cd ~/your-project        # 进到要让 agent 工作的目录
+pi                       # 交互模式，发个 "hi" 确认能正常对话
+```
+
+> pi 的会话按工作目录存在 `~/.pi/agent/sessions/--项目路径--/<时间戳>_<uuid>.jsonl`。
+> pi-mobile 读写的就是这些文件 —— 所以**手机和终端是同一份会话**，两边可无缝切换。
+
+### pi 常用操作（终端）
+
+| 操作 | 命令 |
+|---|---|
+| 交互模式 | `pi` |
+| 带初始 prompt | `pi "帮我重构这个函数"` |
+| 指定模型 | `pi --model anthropic/claude-opus-4-7` 或 `pi --model sonnet:high` |
+| 继续上次会话 | `pi -c` |
+| 选择历史会话恢复 | `pi -r` |
+| 非交互、跑完即退 | `pi -p "总结这个仓库"` |
+| 只读模式（禁文件修改） | `pi --no-tools` 或 `-nt` |
+| 列出可用模型 | `pi --list-models` |
+
+这些在 pi-mobile 里的对应：选会话 = `-r`，发消息 = 交互，切模型的后端命令已就绪（前端 UI 待接）。
+
 ## 快速开始（局域网）
 
 ```bash
@@ -97,3 +147,7 @@ node scripts/ws-test.mjs       # 阶段2: WS 往返（需先在 4181 起 server�
 - 切换模型 / 切思考等级 / fork / 新建会话：后端命令已就绪（ws-bridge 已接 `set_model` 等），前端 UI 尚未接入。
 - 工具批准（approval）：当前依赖 pi 默认行为，未做手机端逐次批准。
 - 图片输入未接。
+
+## License
+
+MIT © Ebispongebob — 见 [LICENSE](LICENSE)。

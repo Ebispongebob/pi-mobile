@@ -4,6 +4,12 @@
   "private": true,
   "type": "module",
   "description": "Control your local pi coding agent from your phone (codex-mobile style)",
+  "license": "MIT",
+  "homepage": "https://github.com/Ebispongebob/pi-mobile",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ebispongebob/pi-mobile.git"
+  },
   "scripts": {
     "verify": "node scripts/verify-sdk.mjs",
     "dev": "node --watch src/server.js",
