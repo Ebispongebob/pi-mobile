@@ -107,6 +107,7 @@ function flattenMessage(m) {
     return {
       role: "toolResult",
       toolCallId: m.toolCallId,
+      ts: m.timestamp ?? null,
       blocks: [
         {
           type: "toolResult",
@@ -120,7 +121,7 @@ function flattenMessage(m) {
 
   const content = m.content;
   if (typeof content === "string") {
-    return { role: m.role, blocks: [{ type: "text", text: content }] };
+    return { role: m.role, ts: m.timestamp ?? null, blocks: [{ type: "text", text: content }] };
   }
   if (!Array.isArray(content)) return null;
 
@@ -133,7 +134,7 @@ function flattenMessage(m) {
     // other block types (images etc.) skipped for the read-only MVP
   }
   if (blocks.length === 0) return null;
-  return { role: m.role, blocks };
+  return { role: m.role, ts: m.timestamp ?? null, blocks };
 }
 
 function extractText(content) {

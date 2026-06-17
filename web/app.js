@@ -65,11 +65,39 @@ function toggleDrawer(open) {
 }
 
 // ---- render messages -------------------------------------------------------
+let lastRenderTs = null; // ts of the previously rendered message, for time separators
+const TIME_GAP_MS = 3 * 60 * 1000; // insert a separator when the gap exceeds this
+
 function clearMessages() {
   $("messages").innerHTML = "";
+  lastRenderTs = null;
+}
+
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+// iMessage-style: a centered time only on the first message or after a big gap;
+// the date is shown when the day changes (or it's the first one).
+function maybeTimeSeparator(ts) {
+  if (!ts) return;
+  const prev = lastRenderTs;
+  if (prev == null || ts - prev > TIME_GAP_MS) {
+    const d = new Date(ts);
+    const withDate = prev == null || !sameDay(new Date(prev), d);
+    const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    const label = withDate ? `${d.getMonth() + 1}月${d.getDate()}日 ${time}` : time;
+    $("messages").appendChild(el("div", "tsep", label));
+  }
+  lastRenderTs = ts;
+}
+
+function sameDay(a, b) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
 function renderMessage(m) {
+  maybeTimeSeparator(m.ts);
   const wrap = el("div", "msg " + (m.role === "user" ? "user" : "assistant"));
   const inner = el("div");
   for (const b of m.blocks) inner.appendChild(renderBlock(b, m.role));
@@ -263,7 +291,8 @@ function flattenForClient(m) {
     else if (b.type === "thinking") blocks.push({ type: "thinking", text: b.thinking ?? "" });
     else if (b.type === "toolCall") blocks.push({ type: "toolCall", id: b.id, name: b.name, arguments: b.arguments });
   }
-  return { role: m.role || "assistant", blocks };
+  const ts = typeof m.timestamp === "number" ? m.timestamp : m.timestamp ? Date.parse(m.timestamp) : Date.now();
+  return { role: m.role || "assistant", ts, blocks };
 }
 
 function renderLive(partial) {
@@ -308,7 +337,7 @@ function send() {
   }
   const text = input.value.trim();
   if (!text) return;
-  renderMessage({ role: "user", blocks: [{ type: "text", text }] });
+  renderMessage({ role: "user", ts: Date.now(), blocks: [{ type: "text", text }] });
   scrollToBottom();
   state.ws.send(JSON.stringify({ type: "prompt", message: text }));
   input.value = "";
