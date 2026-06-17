@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  pi-mobile launchd agent — keeps the server running and restarts it on crash
+  or login.
+
+  Install:
+    cp deploy/com.pi-mobile.server.plist ~/Library/LaunchAgents/
+    # edit the two __PLACEHOLDER__ paths below first (node + project dir)
+    launchctl load ~/Library/LaunchAgents/com.pi-mobile.server.plist
+
+  Manage:
+    launchctl list | grep pi-mobile
+    launchctl unload ~/Library/LaunchAgents/com.pi-mobile.server.plist
+    tail -f ~/.pi-mobile/server.log
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.pi-mobile.server</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE_PATH__</string>
+    <string>__PROJECT_DIR__/src/server.js</string>
+  </array>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PI_MOBILE_PORT</key>
+    <string>4180</string>
+    <key>PI_MOBILE_HOST</key>
+    <string>0.0.0.0</string>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+
+  <key>WorkingDirectory</key>
+  <string>__PROJECT_DIR__</string>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>__HOME__/.pi-mobile/server.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.pi-mobile/server.log</string>
+</dict>
+</plist>

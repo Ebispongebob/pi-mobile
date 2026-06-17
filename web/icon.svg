@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0d1117"/>
+  <text x="256" y="330" font-size="260" font-family="-apple-system, system-ui, sans-serif"
+        font-weight="700" fill="#2f81f7" text-anchor="middle">π</text>
+</svg>

@@ -1,0 +1,17 @@
+{
+  "name": "pi-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Control your local pi coding agent from your phone (codex-mobile style)",
+  "scripts": {
+    "verify": "node scripts/verify-sdk.mjs",
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "0.79.4",
+    "fastify": "^5.0.0",
+    "ws": "^8.18.0"
+  }
+}
