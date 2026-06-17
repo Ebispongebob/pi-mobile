@@ -1,5 +1,7 @@
 // app.js — pi-mobile frontend (zero-build, native ESM).
 
+import { loadPlugins, firePlugins } from "/plugins/loader.js";
+
 const token = new URL(location.href).searchParams.get("token") || localStorage.getItem("pi_token") || "";
 if (token) localStorage.setItem("pi_token", token);
 
@@ -117,6 +119,7 @@ function scrollToBottom() {
 // ---- open a session: load history + connect WS ----------------------------
 async function openSession(sess) {
   state.current = sess;
+  firePlugins("onSessionClose"); // let plugins tear down previous-session UI
   toggleDrawer(false);
   document.querySelectorAll(".sess").forEach((e) => e.classList.toggle("active", e.dataset.path === sess.path));
   $("titleName").textContent = sess.name?.slice(0, 40) || "会话";
@@ -135,6 +138,8 @@ async function openSession(sess) {
   clearMessages();
   for (const m of data.messages) renderMessage(m);
   scrollToBottom();
+
+  firePlugins("onSessionOpen", sess, data);
 
   $("metaBar").style.display = "flex";
   state.model = data.model ? { provider: data.model.provider, id: data.model.modelId } : null;
@@ -246,6 +251,7 @@ function handleAgentEvent(ev) {
       setStreaming(false);
       break;
   }
+  firePlugins("onAgentEvent", ev);
 }
 
 // flatten a raw AgentMessage (from event stream) to the same shape as the REST API
@@ -336,6 +342,17 @@ function closeSheet() {
 }
 $("sheetScrim").onclick = closeSheet;
 
+// Simple text sheet (wrapping body) — exposed to plugins via host.showSheet.
+function showSheet(title, text) {
+  $("sheetTitle").textContent = title;
+  const body = $("sheetBody");
+  body.innerHTML = "";
+  const para = el("div", null, text || "");
+  para.style.cssText = "padding:8px 16px 16px; color:var(--fg); font-size:14px; line-height:1.6; white-space:pre-wrap;";
+  body.appendChild(para);
+  $("sheet").classList.add("open");
+}
+
 async function pickModel() {
   if (!state.ws || state.ws.readyState !== 1) return;
   if (!state.models) {
@@ -375,11 +392,23 @@ function pickThinking() {
 $("modelPill").onclick = pickModel;
 $("thinkPill").onclick = pickThinking;
 
+// ---- plugin host -----------------------------------------------------------
+// Stable, minimal surface handed to each plugin's init(host).
+const pluginHost = {
+  el,
+  $,
+  api,
+  getCurrentSession: () => state.current,
+  slot: (name) => $(`slot-${name}`),
+  showSheet,
+};
+
 // ---- boot ------------------------------------------------------------------
 if (!token) {
   setStatus("缺少 token");
   $("sessionList").appendChild(el("div", "proj", "URL 需要 ?token=…"));
 } else {
+  loadPlugins(pluginHost);
   loadProjects();
   toggleDrawer(true);
 }

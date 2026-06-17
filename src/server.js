@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join, extname } from "node:path";
 import { homedir, networkInterfaces } from "node:os";
 import { listProjects, loadSession } from "./sessions.js";
+import { loadPlugins, dispatchPluginRoute, decorateSession, pluginManifest } from "./plugins/index.js";
 import { RpcPool } from "./rpc-pool.js";
 import { attachWebSocket } from "./ws-bridge.js";
 
@@ -50,6 +51,9 @@ function resolveToken() {
 
 const TOKEN = resolveToken();
 
+// Plugins are loaded once at boot; the set is fixed for the process lifetime.
+const PLUGINS = await loadPlugins();
+
 /** First non-internal IPv4 — used to print a phone-reachable URL. */
 function lanIp() {
   for (const addrs of Object.values(networkInterfaces())) {
@@ -75,6 +79,11 @@ function getToken(req, url) {
   return req.headers["x-pi-token"] || url.searchParams.get("token") || "";
 }
 
+/** Only allow reading inside the pi sessions tree. */
+function isSessionPath(p) {
+  return !!p && p.includes("/.pi/agent/sessions/") && p.endsWith(".jsonl");
+}
+
 async function handleApi(req, res, url) {
   if (getToken(req, url) !== TOKEN) {
     return send(res, 401, { error: "unauthorized" });
@@ -91,12 +100,18 @@ async function handleApi(req, res, url) {
     if (path === "/api/session") {
       const sessionPath = url.searchParams.get("path");
       if (!sessionPath) return send(res, 400, { error: "missing ?path" });
-      // Only allow reading inside the pi sessions tree.
-      if (!sessionPath.includes("/.pi/agent/sessions/") || !sessionPath.endsWith(".jsonl")) {
-        return send(res, 400, { error: "invalid session path" });
-      }
-      return send(res, 200, await loadSession(sessionPath));
+      if (!isSessionPath(sessionPath)) return send(res, 400, { error: "invalid session path" });
+      const session = await loadSession(sessionPath);
+      // Let plugins enrich the response (e.g. workflow attaches session.workflow).
+      await decorateSession(PLUGINS, session, sessionPath);
+      return send(res, 200, session);
     }
+    if (path === "/api/plugins") {
+      return send(res, 200, pluginManifest(PLUGINS));
+    }
+    // Fall through to plugin-registered routes.
+    const handled = await dispatchPluginRoute(PLUGINS, path, { req, url, isSessionPath, send });
+    if (handled) return send(res, handled.status, handled.body);
     return send(res, 404, { error: "not found" });
   } catch (err) {
     console.error("[api error]", path, err);
@@ -153,6 +168,7 @@ server.listen(PORT, HOST, () => {
   console.log(`│  token:  ${TOKEN}`);
   console.log(`│  phone:  ${url}`);
   console.log(`│  local:  http://localhost:${PORT}/?token=${TOKEN}`);
+  console.log(`│  plugins:${PLUGINS.length ? " " + PLUGINS.map((p) => p.name).join(", ") : " (none)"}`);
   console.log(`└─ QR:     open this to get a scannable code:`);
   console.log(`          https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(url)}\n`);
 });
