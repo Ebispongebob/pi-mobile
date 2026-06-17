@@ -63,7 +63,74 @@
     .tool.result { color: var(--dim); }
     .tool.result.err { color: var(--err); border-color: var(--err); }
     .empty { color: var(--dim); text-align: center; margin-top: 30vh; }
-    .tsep { text-align: center; color: var(--dim); font-size: 11px; margin: 16px 0 6px; user-select: none; }
+    .tdate { text-align: center; color: var(--dim); font-size: 11px; margin: 16px 0 6px; user-select: none; }
+
+    /* transcript cards */
+    .tcard { margin: 8px 0; border-left: 4px solid var(--tool); border-radius: 0 10px 10px 0;
+      background: var(--panel2); padding: 10px 12px; }
+    .tcard.user { border-left-color: var(--user); background: color-mix(in srgb, var(--user) 8%, var(--panel2)); }
+    .tcard.assistant { border-left-color: var(--think); }
+    .tcard.tool { border-left-color: var(--tool); background: var(--panel); }
+    .tcard.tool.err { border-left-color: var(--err); }
+    .tcard-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .role-icon { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center;
+      justify-content: center; font-size: 10px; font-weight: 700; color: #fff; flex: none; line-height: 1; }
+    .tcard.user .role-icon { background: var(--user); }
+    .tcard.assistant .role-icon { background: var(--think); }
+    .tcard.tool .role-icon { background: var(--tool); }
+    .role-label { font-size: 12px; font-weight: 600; }
+    .tcard.user .role-label { color: var(--user); }
+    .tcard.assistant .role-label { color: var(--think); }
+    .tcard.tool .role-label { color: var(--tool); }
+    .tcard-time { margin-left: auto; font-size: 11px; color: var(--dim); }
+    .tcard-body { display: flex; flex-direction: column; gap: 6px; }
+
+    /* foldable: thinking / tool call / tool result */
+    .foldable .fold-head { display: flex; align-items: center; gap: 6px; cursor: pointer;
+      font-size: 12.5px; color: var(--dim); user-select: none; }
+    .foldable .fold-head .caret { transition: transform .15s; display: inline-block; font-size: 10px; }
+    .foldable.open .fold-head .caret { transform: rotate(90deg); }
+    .foldable .fold-body { display: none; margin-top: 4px; }
+    .foldable.open .fold-body { display: block; }
+    .fold-head.think-head { color: var(--think); }
+    .toolblock .fold-head .name { color: var(--accent); font-family: ui-monospace, Menlo, monospace; }
+    .fold-body pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
+      background: #0b0e14; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+      margin: 0; color: #c9d1d9; white-space: pre-wrap; overflow-x: auto; }
+    .think-body { font-size: 13px; color: var(--dim); white-space: pre-wrap; line-height: 1.6; }
+
+    /* markdown */
+    .md, .md-live { font-size: 14px; line-height: 1.7; color: var(--fg);
+      word-break: break-word; overflow-wrap: anywhere; }
+    .md-live { white-space: pre-wrap; }
+    .md p { margin: .5em 0; } .md p:first-child { margin-top: 0; } .md p:last-child { margin-bottom: 0; }
+    .md h1, .md h2, .md h3, .md h4 { margin: .7em 0 .4em; line-height: 1.3; font-weight: 600; }
+    .md h1 { font-size: 1.3em; } .md h2 { font-size: 1.18em; } .md h3 { font-size: 1.08em; } .md h4 { font-size: 1em; }
+    .md a { color: var(--accent); text-decoration: none; }
+    .md code { font-family: ui-monospace, Menlo, monospace; font-size: .85em; background: #0b0e14;
+      border: 1px solid var(--border); border-radius: 4px; padding: .12em .4em; }
+    .md pre { background: #0b0e14; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+      overflow-x: auto; margin: .5em 0; }
+    .md pre code { background: none; border: none; padding: 0; font-size: 13px; }
+    .md blockquote { border-left: 3px solid var(--border); margin: .5em 0; padding: .2em .9em; color: var(--dim); }
+    .md ul, .md ol { padding-left: 1.5em; margin: .5em 0; } .md li { margin: .2em 0; }
+    .md hr { border: none; border-top: 1px solid var(--border); margin: .8em 0; }
+    .md table { border-collapse: collapse; margin: .5em 0; font-size: 13px; display: block; overflow-x: auto; }
+    .md th, .md td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; }
+    .md th { background: var(--panel2); font-weight: 600; }
+
+    /* in-session find bar */
+    .findbar { display: none; align-items: center; gap: 8px; padding: 6px 10px; background: var(--panel);
+      border-bottom: 1px solid var(--border); }
+    .findbar.open { display: flex; }
+    .findbar input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--border);
+      color: var(--fg); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 14px; }
+    .findbar input:focus { outline: none; border-color: var(--accent); }
+    .findbar .cnt { font-size: 12px; color: var(--dim); white-space: nowrap; min-width: 44px; text-align: center; }
+    .findbar button { background: var(--panel2); border: 1px solid var(--border); color: var(--fg);
+      border-radius: 8px; height: 30px; min-width: 30px; font-size: 14px; }
+    mark { background: #b58900; color: #000; border-radius: 2px; }
+    mark.cur { background: var(--accent); color: #fff; }
 
     /* composer */
     footer { flex: none; border-top: 1px solid var(--border); background: var(--panel);
@@ -107,10 +174,19 @@
   <header>
     <button class="menu" id="menuBtn" aria-label="sessions">☰</button>
     <div class="title"><b id="titleName">pi-mobile</b><small id="titleSub">选择一个会话</small></div>
+    <button class="menu" id="findBtn" aria-label="search">🔍</button>
     <span class="status" id="status">—</span>
   </header>
 
   <div id="slot-belowHeader"></div>
+
+  <div class="findbar" id="findbar">
+    <input id="findInput" type="text" placeholder="在会话内查找…" autocomplete="off" />
+    <span class="cnt" id="findCnt">0/0</span>
+    <button id="findPrev" aria-label="prev">▲</button>
+    <button id="findNext" aria-label="next">▼</button>
+    <button id="findClose" aria-label="close">✕</button>
+  </div>
 
   <div class="drawer" id="drawer">
     <div class="scrim" id="scrim"></div>
