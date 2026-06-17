@@ -209,6 +209,7 @@ async function openSession(sess) {
   clearMessages();
   for (const m of data.messages) renderMessage(m);
   scrollToBottom();
+  if (find.open && $("findInput").value.trim()) runFind($("findInput").value);
 
   firePlugins("onSessionOpen", sess, data);
 
@@ -480,6 +481,87 @@ function pickThinking() {
 
 $("modelPill").onclick = pickModel;
 $("thinkPill").onclick = pickThinking;
+
+// ---- in-session find -------------------------------------------------------
+function toggleFind(open) {
+  find.open = open != null ? open : !find.open;
+  $("findbar").classList.toggle("open", find.open);
+  if (find.open) {
+    $("findInput").focus();
+    $("findInput").select();
+  } else {
+    clearFind();
+    $("findInput").value = "";
+  }
+}
+
+function clearFind() {
+  for (const mk of [...$("messages").querySelectorAll("mark")]) {
+    const parent = mk.parentNode;
+    parent.replaceChild(document.createTextNode(mk.textContent), mk);
+    parent.normalize();
+  }
+  find.matches = [];
+  find.idx = -1;
+  $("findCnt").textContent = "0/0";
+}
+
+function highlightInNode(node, lower) {
+  const text = node.nodeValue;
+  const lc = text.toLowerCase();
+  const frag = document.createDocumentFragment();
+  let i = 0, pos;
+  while ((pos = lc.indexOf(lower, i)) !== -1) {
+    if (pos > i) frag.appendChild(document.createTextNode(text.slice(i, pos)));
+    frag.appendChild(el("mark", null, text.slice(pos, pos + lower.length)));
+    i = pos + lower.length;
+  }
+  if (i < text.length) frag.appendChild(document.createTextNode(text.slice(i)));
+  node.parentNode.replaceChild(frag, node);
+}
+
+function runFind(q) {
+  clearFind();
+  const lower = q.trim().toLowerCase();
+  if (!lower) return;
+  // reveal collapsed blocks that contain the query so matches are visible
+  for (const fb of $("messages").querySelectorAll(".foldable")) {
+    if (fb.textContent.toLowerCase().includes(lower)) fb.classList.add("open");
+  }
+  const walker = document.createTreeWalker($("messages"), NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!node.nodeValue || !node.nodeValue.toLowerCase().includes(lower)) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  const targets = [];
+  let n;
+  while ((n = walker.nextNode())) targets.push(n);
+  for (const node of targets) highlightInNode(node, lower);
+  find.matches = [...$("messages").querySelectorAll("mark")];
+  if (find.matches.length) setMatch(0);
+  else $("findCnt").textContent = "0/0";
+}
+
+function setMatch(idx) {
+  if (!find.matches.length) { $("findCnt").textContent = "0/0"; return; }
+  find.matches.forEach((m) => m.classList.remove("cur"));
+  find.idx = (idx + find.matches.length) % find.matches.length;
+  const cur = find.matches[find.idx];
+  cur.classList.add("cur");
+  cur.scrollIntoView({ block: "center", behavior: "smooth" });
+  $("findCnt").textContent = `${find.idx + 1}/${find.matches.length}`;
+}
+
+$("findBtn").onclick = () => toggleFind();
+$("findClose").onclick = () => toggleFind(false);
+$("findPrev").onclick = () => setMatch(find.idx - 1);
+$("findNext").onclick = () => setMatch(find.idx + 1);
+$("findInput").addEventListener("input", (e) => runFind(e.target.value));
+$("findInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); setMatch(find.idx + (e.shiftKey ? -1 : 1)); }
+  else if (e.key === "Escape") { e.preventDefault(); toggleFind(false); }
+});
 
 // ---- plugin host -----------------------------------------------------------
 // Stable, minimal surface handed to each plugin's init(host).
